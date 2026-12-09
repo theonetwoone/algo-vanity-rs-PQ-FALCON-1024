@@ -7,7 +7,7 @@ use crossterm::{
 use ratatui::{prelude::*, widgets::*};
 use thousands::Separable;
 
-use crate::{GlobalState, AddressMatch};
+use crate::engine::{AddressMatch, GlobalState};
 
 pub fn main(
     state: &Arc<Mutex<GlobalState>>,
@@ -75,6 +75,7 @@ fn ui_function(frame: &mut Frame, state: &Arc<Mutex<GlobalState>>) {
         ];
 
         let config_lines = vec![
+            Line::raw(format!("Scheme:    {}", s.scheme)),
             Line::raw(format!("Threads:   {}", s.threads)),
             Line::raw(format!("Patterns:  {}", s.vanities.join(", "))),
             Line::raw(format!("Saves to:  {}", s.save_path)),
@@ -135,30 +136,51 @@ fn ui_function(frame: &mut Frame, state: &Arc<Mutex<GlobalState>>) {
 }
 
 
-fn match_to_line(m: &AddressMatch) -> Line {
-    // Calculate the start and end of the match
-    let (a, b) = match m.placement {
-        crate::Placement::Start => (0, m.target.len()),
-        crate::Placement::Anywhere(position) => (position, position + m.target.len()),
-        crate::Placement::End => (m.public.len() - m.target.len(), m.public.len()),
-    };
-
-    // Construct a span with the given text, color and modifier
+fn match_to_line(m: &AddressMatch) -> Line<'_> {
     let styled_span = |text: &str, color: Color, modifier: Modifier| {
         Span::styled(text.to_owned(), Style::default().fg(color).add_modifier(modifier))
     };
 
+    if let crate::engine::Placement::Ends { prefix, suffix } = m.placement {
+        let n = m.public.len();
+        let prefix = prefix.min(n);
+        let suffix = suffix.min(n);
+        let mut spans = Vec::new();
+        if let Some(scheme) = &m.scheme {
+            spans.push(styled_span(&format!("[{scheme}] "), Color::Cyan, Modifier::BOLD));
+        }
+        if prefix + suffix <= n {
+            spans.push(styled_span(&m.public[..prefix], Color::Green, Modifier::BOLD));
+            spans.push(styled_span(&m.public[prefix..n - suffix], Color::Gray, Modifier::DIM));
+            spans.push(styled_span(&m.public[n - suffix..], Color::Green, Modifier::BOLD));
+        } else {
+            spans.push(styled_span(&m.public, Color::Green, Modifier::BOLD));
+        }
+        return Line::from(spans);
+    }
+
+    // Calculate the start and end of the match
+    let (a, b) = match m.placement {
+        crate::engine::Placement::Start => (0, m.target.len()),
+        crate::engine::Placement::Anywhere(position) => (position, position + m.target.len()),
+        crate::engine::Placement::End => (m.public.len() - m.target.len(), m.public.len()),
+        crate::engine::Placement::Ends { .. } => unreachable!(),
+    };
+
     // Construct the line from the spans
-    let spans = vec![
+    let mut spans = vec![
         styled_span(&m.public[ ..a], Color::Gray, Modifier::DIM),
         styled_span(&m.public[a..b], Color::Green, Modifier::BOLD),
         styled_span(&m.public[b.. ], Color::Gray, Modifier::DIM),
     ];
+    if let Some(scheme) = &m.scheme {
+        spans.insert(0, styled_span(&format!("[{scheme}] "), Color::Cyan, Modifier::BOLD));
+    }
 
     Line::from(spans)
 }
 
-fn matches_to_text(matches: &Vec<AddressMatch>, lines: usize) -> Text {
+fn matches_to_text(matches: &Vec<AddressMatch>, lines: usize) -> Text<'_> {
 
     // If there are more matches than lines, only draw the last `lines` matches
     let matches_to_draw = &matches[matches.len().saturating_sub(lines)..];

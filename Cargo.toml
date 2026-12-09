@@ -3,6 +3,10 @@ name = "algo-vanity-rs"
 version = "0.3.0"
 edition = "2021"
 
+[lib]
+name = "algo_vanity"
+path = "src/lib.rs"
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
@@ -15,3 +19,12 @@ rand = "0.8.5"
 ratatui = "0.24.0"
 crossterm = "0.27.0"
 thousands = "0.2.0"
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+# Deterministic Falcon-1024, same C code go-algorand uses for scheme f1.
+# Vendored so MSVC builds with C11 (_Static_assert in check_sizes.c).
+algorand-falcon = { path = "third_party/algorand-falcon" }
+sha2 = "0.10"
+curve25519-dalek = "4.1"
+data-encoding = "2.6"
+# rmp 0.8.15 removed decode helpers that algo_rust_sdk's rmp-serde 0.14 still calls.
+rmp = "=0.8.14"
